@@ -1,0 +1,28 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "smsp-sky-purification"
+version = "0.1.0"
+description = "Soft-Matte Sky Purification for Low-Frequency Mottling in AI-Generated Images"
+requires-python = ">=3.10"
+license = {file = "LICENSE"}
+authors = [{name = "Yicheng Xu"}, {name = "Muting Wang"}, {name = "Jiayin Chen"}]
+dependencies = ["numpy>=1.23", "scipy>=1.10", "Pillow>=10.1", "scikit-image>=0.21"]
+
+[project.optional-dependencies]
+dev = ["pytest>=7"]
+
+[project.urls]
+Repository = "https://github.com/miyang-ai/soft-matte-sky-purification"
+Homepage = "https://miyang-ai.github.io/soft-matte-sky-purification/"
+
+[project.scripts]
+smsp-purify = "smsp.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

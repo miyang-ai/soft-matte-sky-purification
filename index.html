@@ -1,0 +1,315 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Soft-Matte Sky Purification for Low-Frequency Mottling in AI-Generated Images</title>
+  <meta name="description" content="Explore a training-free way to smooth mottled skies. Inspect the canopy halo, recover sky between leaves and see where real cloud texture disappears.">
+  <meta property="og:title" content="Soft-Matte Sky Purification">
+  <meta property="og:description" content="Compare the same sky under a hard mask and a continuous matte. A computer vision study by Yicheng Xu, Muting Wang and Jiayin Chen.">
+  <meta property="og:type" content="website">
+  <meta property="og:image" content="https://miyang-ai.github.io/soft-matte-sky-purification/assets/teaser_banner.png">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23145968'/%3E%3Ccircle cx='21' cy='10' r='5' fill='%23ffe7a8'/%3E%3Cpath d='M0 20Q8 12 16 20T32 20V32H0' fill='%2394d9df'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="styles.css">
+  <script src="script.js" defer></script>
+</head>
+<body id="top">
+  <a href="#interactive-lab" class="skip">Skip to the comparisons</a>
+  <nav aria-label="On this page">
+    <div class="wrap nav-inner">
+      <a class="brand" href="#top" aria-label="SMSP home">
+        <svg aria-hidden="true" viewBox="0 0 32 32" width="30" height="30">
+          <rect width="32" height="32" rx="9" fill="#145968"/>
+          <circle cx="21" cy="10" r="5" fill="#ffe7a8"/>
+          <path d="M0 20 Q8 12 16 20 T32 20 V23 Q32 32 23 32 H9 Q0 32 0 23Z" fill="#94d9df"/>
+          <path d="M2 28 Q9 20 18 26 T31 26 Q30 32 23 32 H9 Q4 32 2 28Z" fill="#388699"/>
+        </svg>
+        SMSP <span>MIYANG Research</span>
+      </a>
+      <div class="nav-links">
+        <a href="#interactive-lab">Compare</a>
+        <a href="#canopy">Canopy</a>
+        <a href="#method">Method</a>
+        <a href="#results">Results</a>
+        <a href="#bibtex">BibTeX</a>
+      </div>
+    </div>
+  </nav>
+
+  <header class="wrap hero">
+    <h1>Soft-Matte Sky Purification
+      <span>for Low-Frequency Mottling in AI-Generated Images</span>
+    </h1>
+    <div class="authors">
+      <span>Yicheng Xu<sup>1,5</sup></span>
+      <span>Muting Wang<sup>1,6</sup></span>
+      <span>Jiayin Chen<sup>2,1,3,4</sup></span>
+    </div>
+    <details class="affiliations">
+      <summary>Miyang Technology (Shanghai) Co., Ltd. <span>All affiliations</span></summary>
+      <ol>
+        <li>Miyang Technology (Shanghai) Co., Ltd., Shanghai, China</li>
+        <li>Key Laboratory of System Software (Chinese Academy of Sciences), Beijing, China</li>
+        <li>Institute of Software, Chinese Academy of Sciences, Beijing, China</li>
+        <li>University of Chinese Academy of Sciences, Beijing, China</li>
+        <li>Shanghai Jiao Tong University, Shanghai, China</li>
+        <li>Tianjin University, Tianjin, China</li>
+      </ol>
+    </details>
+    <div class="actions">
+      <a class="button primary" href="https://lab.miyang.cn/sky/">Try on MIYANG Lab <span aria-hidden="true">↗</span></a>
+      <a class="button" href="https://github.com/miyang-ai/soft-matte-sky-purification">
+        <svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m8 6-6 6 6 6m8-12 6 6-6 6M14 3l-4 18"/></svg>GitHub
+      </a>
+      <a class="button" href="paper/README.md">
+        <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M5 2h9l5 5v15H5ZM14 2v6h5M8 12h8m-8 4h6"/></svg>
+        Paper <small>arXiv ID pending</small>
+      </a>
+      <a class="button" href="skills/smsp-sky-purification/SKILL.md">
+        <svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="2" y="4" width="20" height="16" rx="3"/><path d="m6 9 3 3-3 3m6 0h6"/></svg>AI Skill
+      </a>
+    </div>
+  </header>
+
+  <main>
+    <section id="interactive-lab" class="wrap lab" aria-label="Interactive sky comparisons">
+      <div class="scene-tabs" role="group" aria-label="Scene">
+        <button data-scene="park" aria-pressed="true"><img src="assets/slider/park_src.jpg" alt="">Park Panorama</button>
+        <button data-scene="city" aria-pressed="false"><img src="assets/slider/city_src.jpg" alt="">City Sky</button>
+        <button data-scene="lake" aria-pressed="false"><img src="assets/slider/lake_src.jpg" alt="">Lake</button>
+        <button data-scene="cloud" aria-pressed="false"><img src="assets/slider/cloud_src.jpg" alt=""><span>Cloud Sky<small>Failure case</small></span></button>
+        <button data-scene="bluewall" aria-pressed="false"><img src="assets/slider/bluewall_src.jpg" alt="">Blue Wall</button>
+        <button data-scene="fog" aria-pressed="false"><img src="assets/slider/fog_src.jpg" alt=""><span>Fog<small>Gate rejected</small></span></button>
+      </div>
+      <div class="scene-grid">
+        <div class="viewport">
+          <div id="main-compare" class="compare">
+            <img class="right" alt="Park after SMSP with contrast stretch" src="assets/slider/park_smsp_stretch.jpg" fetchpriority="high">
+            <img class="left" alt="Park input with the same contrast stretch" src="assets/slider/park_src_stretch.jpg" fetchpriority="high">
+            <span class="tag before">Input</span><span class="tag after">SMSP</span>
+            <span class="tag note" id="levels-note">Same levels stretch</span>
+            <div class="rule" aria-hidden="true"><span>‹ &nbsp; ›</span></div>
+            <input type="range" min="0" max="100" value="50" aria-label="Share of input image visible">
+          </div>
+          <div class="image-tools">
+            <span>Drag the line or use ← →</span>
+            <div>
+              <a id="open-source" href="assets/slider/park_src_stretch.jpg" target="_blank" rel="noopener">Input ↗</a>
+              <a id="open-result" href="assets/slider/park_smsp_stretch.jpg" target="_blank" rel="noopener">Output ↗</a>
+              <a id="open-matte" target="_blank" rel="noopener" hidden>Matte ↗</a>
+            </div>
+          </div>
+        </div>
+        <div class="readout">
+          <div class="switch" role="group" aria-label="Display levels">
+            <button data-level="original" aria-pressed="false">Original</button>
+            <button data-level="stretch" aria-pressed="true">Same-levels stretch</button>
+          </div>
+          <div aria-live="polite" id="scene-info">
+            <p class="kicker" id="scene-source">Park · Structure-aware base</p>
+            <h2 id="scene-title">Look above the towers</h2>
+            <p id="scene-description">Faint patches break up the blue gradient. Move the line above the towers, then inspect the leaves in their original colors.</p>
+            <dl id="scene-metrics">
+              <div><dt>Hard mask · rim L</dt><dd>79.47</dd></div>
+              <div><dt>Soft matte · rim L</dt><dd>82.65</dd></div>
+              <div><dt>Gap ΔE · soft → recall</dt><dd>4.84 → 1.98</dd></div>
+            </dl>
+          </div>
+          <a class="text-link" id="scene-link" href="#canopy">Inspect the treetops ↓</a>
+        </div>
+      </div>
+      <noscript>The split shows the Park comparison. Enable JavaScript to move it and switch scenes. All four tables are available below.</noscript>
+    </section>
+
+    <section class="wrap section" id="canopy">
+      <div class="section-head">
+        <div>
+          <p class="kicker">Boundary inspector · Park</p>
+          <h2>Follow the sky into the leaves</h2>
+        </div>
+        <div class="switch" role="group" aria-label="Canopy experiment">
+          <button data-study="halo" aria-pressed="true">Canopy halo</button>
+          <button data-study="gaps" aria-pressed="false">Gap recall</button>
+        </div>
+      </div>
+      <div class="inspector">
+        <div class="viewport">
+          <div id="rim-compare" class="compare">
+            <img class="right" alt="Soft matte on the right canopy" src="assets/slider/canopy_soft.jpg" loading="lazy">
+            <img class="left" alt="Hard mask on the same canopy" src="assets/slider/canopy_hard.jpg" loading="lazy">
+            <span class="tag before">Hard mask</span><span class="tag after">Soft matte</span>
+            <div class="rule" aria-hidden="true"><span>‹ &nbsp; ›</span></div>
+            <input type="range" min="0" max="100" value="50" aria-label="Share of hard mask visible">
+          </div>
+          <div id="single-view" hidden>
+            <img id="detail-image" alt="Canopy detail" src="assets/slider/canopy_input.jpg" loading="lazy">
+          </div>
+          <div class="image-tools">
+            <span id="detail-label">Original colors · before gap recall</span>
+            <a id="detail-link" href="assets/slider/canopy_soft.jpg" target="_blank" rel="noopener">Open soft matte ↗</a>
+          </div>
+        </div>
+        <div class="study">
+          <h3 id="study-title">The halo a global score misses</h3>
+          <p id="study-text">The hard mask retains 98.60% of strong-edge energy. Look closely at the gray-blue blocks hugging the outer leaves.</p>
+          <div class="options" id="halo-steps" role="group" aria-label="Rim comparison">
+            <button data-view="split" aria-pressed="true">Hard mask vs. soft matte <b>Drag ↔</b></button>
+            <button data-view="input" aria-pressed="false">Input <b>Mean L 82.92</b></button>
+            <button data-view="hard" aria-pressed="false">Hard mask <b>Mean L 79.47</b></button>
+            <button data-view="soft" aria-pressed="false">SMSP soft matte <b>Mean L 82.65</b></button>
+            <button data-view="diff" aria-pressed="false">Excluded pixels <b>448,797 px</b></button>
+          </div>
+          <div class="options" id="gap-steps" role="group" aria-label="Gap recall steps" hidden>
+            <button data-view="input" aria-pressed="true">Input <b>ΔE 2.04</b></button>
+            <button data-view="soft" aria-pressed="false">Soft matte only <b>ΔE 4.84</b></button>
+            <button data-view="density" aria-pressed="false">Leaf density <b>ΔE 2.83</b></button>
+            <button data-view="smsp" aria-pressed="false">Guarded SMSP <b>ΔE 1.98</b></button>
+          </div>
+          <p class="annotation" id="detail-note" aria-live="polite">The two composites differ by ΔE 4.02 at the rim and just 0.13 in open sky.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="tint" id="abstract">
+      <div class="wrap section reading">
+        <div>
+          <p class="kicker">Abstract &amp; motivation</p>
+          <h2>When a clear sky looks like wet watercolor</h2>
+          <p>A finished image can hide faint, irregular blotches across a smooth sky. A common contrast stretch brings them out. In Park they span roughly 20–60 pixels, with no clear direction or repeat.</p>
+          <p>Soft-Matte Sky Purification (SMSP) fits a smooth color field to the image’s own sky. A continuous weight controls how much of that field replaces each pixel. The method needs no training or access to the generator.</p>
+          <p>At the boundary, a hard mask can leave neighboring sky pixels under different treatments. Measuring the rim and the enclosed gaps separately reveals the damage.</p>
+        </div>
+        <figure>
+          <a href="assets/phenomenon_bands.png"><img loading="lazy" src="assets/phenomenon_bands.png" alt="Park crop with coarse blotches in the middle panel and finer leaf and building edges in the last panel"></a>
+          <figcaption><strong>Figure 3 · Same gain, different scales.</strong> Subtracting Gaussian blurs of Lab lightness gives G₈L − G₄₈L and G₁L − G₃L. At 12× gain the coarse band reveals the patches. The fine band mainly picks up structure. Their standard deviations on the core are 0.240 and 0.093.</figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <section id="method" class="wrap section">
+      <p class="kicker">Method · Section 3</p>
+      <h2>Fit the gradient. Control the blend.</h2>
+      <figure class="pipeline">
+        <a href="paper/figures/overview.pdf"><img loading="lazy" src="assets/pipeline.png" alt="From the sky core through robust fitting and the applicability gate to a soft matte, guarded gap recall and compositing"></a>
+      </figure>
+      <ol class="method-list">
+        <li><h3>Find reliable sky</h3><p>Select bright blue pixels, prefer top-connected components, fill holes and erode by 24 px. A core <i>K</i> smaller than 4,096 px skips fitting.</p></li>
+        <li><h3>Fit and test</h3><p>Fit a quadratic RGB field <i>F</i> with three rounds of outlier rejection. A mean RGB residual above 16 or p90 above 30 returns the base <i>B</i>.</p></li>
+        <li><h3>Soften the boundary</h3><p>Use color distance <i>d</i> = ΔE(<i>I</i>, <i>F</i>) to weight likely sky. A guided filter follows the lightness edges along the leaves.</p><div class="math">ℓ = 1 − smoothstep(4, 24, d)</div></li>
+        <li><h3>Recover gaps</h3><p>Find small openings by leaf density and trace larger ones through connected, chroma-matched sky. Keep the larger weight â = max(<i>a</i>, <i>g</i>).</p><div class="math">I′ = B (1 − â) + F â</div></li>
+      </ol>
+      <p class="more"><a href="docs/ALGORITHM.md">Algorithm and constants ↗</a> <a href="docs/ACCEPTANCE.md">Acceptance protocol ↗</a></p>
+    </section>
+
+    <section class="tint" id="results">
+      <div class="wrap section">
+        <p class="kicker">Results · Tables 1–4</p>
+        <h2>What changes at the boundary?</h2>
+        <p class="intro">The rim and gap measurements come from one 3840 × 2160 Park scene with a structure-aware base and five pocket seeds. The comparisons above use aligned exports from the figure boards. All measurements below come from the paper.</p>
+        <div class="pair-tables">
+          <article>
+            <h3>Table 1 · Canopy halo</h3>
+            <div class="table-scroll">
+              <table>
+                <thead><tr><th>Quantity</th><th>Input</th><th>Hard mask</th><th>SMSP</th></tr></thead>
+                <tbody>
+                  <tr><th>Mean L</th><td>82.92</td><td>79.47</td><td>82.65</td></tr>
+                  <tr><th>Mean b</th><td>−15.78</td><td>−15.49</td><td>−16.64</td></tr>
+                  <tr><th>ΔE to SMSP, halo</th><td>—</td><td>4.02</td><td>0</td></tr>
+                  <tr><th>ΔE to SMSP, open</th><td>—</td><td>0.13</td><td>0</td></tr>
+                </tbody>
+              </table>
+            </div>
+            <p>Before recall, both regions have soft weight above 0.9. The hard mask excludes the rim and includes open sky.</p>
+          </article>
+          <article>
+            <h3>Table 2 · Gap recall</h3>
+            <div class="table-scroll">
+              <table>
+                <thead><tr><th>Variant</th><th>Gap ΔE ↓</th></tr></thead>
+                <tbody>
+                  <tr><th>Soft matte only</th><td>4.84</td></tr>
+                  <tr><th>Ring-enclosure test</th><td>4.75</td></tr>
+                  <tr><th>Leaf-density support</th><td>2.83</td></tr>
+                  <tr><th>Both supports, no guard</th><td>—</td></tr>
+                  <tr class="highlight"><th>Both supports, guarded (SMSP)</th><td>1.98</td></tr>
+                </tbody>
+              </table>
+            </div>
+            <p>The input measures 2.04 on the same 51,785 pixels. Removing the guard recolored a white sculpture, invalidating that comparison.</p>
+          </article>
+        </div>
+        <article id="stress">
+          <h3>Table 3 · Stress set <span>Sky-only, B = I</span></h3>
+          <div class="table-scroll" tabindex="0" role="region" aria-label="Stress set measurements">
+            <table>
+              <thead><tr><th>Image</th><th>Gate</th><th>Drop in M ↑</th><th>Edge retention ↑</th><th>Outside matte ↓</th><th>Outcome</th></tr></thead>
+              <tbody>
+                <tr><th>City sky</th><td>accept</td><td>93.6%</td><td>0.9998</td><td>0.10%</td><td>Purified</td></tr>
+                <tr><th>Lake</th><td>accept</td><td>95.0%</td><td>0.9986</td><td>0.01%</td><td>Purified</td></tr>
+                <tr><th>Snow field</th><td>accept</td><td>81.5%</td><td>0.9816</td><td>0.01%</td><td>Purified, cirrus flattened</td></tr>
+                <tr><th>Blue wall</th><td>accept</td><td>41.0%</td><td>0.9987</td><td>0.03%</td><td>Wall excluded</td></tr>
+                <tr><th>Glass curtain</th><td>accept</td><td>n/a</td><td>1.0000</td><td>0.01%</td><td>Facade kept, overcast flattened</td></tr>
+                <tr class="warning"><th>Cloud sky</th><td>accept</td><td>96.6%</td><td>0.9397</td><td>0.00%</td><td>Clouds flattened</td></tr>
+                <tr><th>Fog</th><td>reject</td><td>n/a</td><td>1.0000</td><td>0</td><td>Unchanged</td></tr>
+                <tr><th>Ocean reflection</th><td>reject</td><td>n/a</td><td>1.0000</td><td>0</td><td>Unchanged</td></tr>
+                <tr><th>Courtyard wall</th><td>skip</td><td>n/a</td><td>1.0000</td><td>0</td><td>Unchanged</td></tr>
+                <tr><th>Canopy gaps</th><td>skip</td><td>n/a</td><td>1.0000</td><td>0</td><td>Unchanged</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>M measures lightness variation inside the matte after 96 px erosion. An empty region or inactive sky branch gives n/a. Outside rates measure changed RGB bytes at saved matte weights below 0.01 and are rounded.</p>
+        </article>
+        <article id="controlled">
+          <h3>Table 4 · Controlled pairs <span>36 pairs from three sources</span></h3>
+          <div class="table-scroll" tabindex="0" role="region" aria-label="Controlled pair measurements">
+            <table>
+              <thead><tr><th>Method</th><th>Flat error reduction ↑</th><th>Outside K MAE ↓</th><th>Edge retention ↑</th><th>Changed outside K ↓</th></tr></thead>
+              <tbody>
+                <tr><th>Gaussian blur</th><td>0.284</td><td>0.0489</td><td>0.0441</td><td>0.850</td></tr>
+                <tr><th>Guided filter</th><td>0.463</td><td>0.0186</td><td>0.7786</td><td>0.903</td></tr>
+                <tr><th>Debanding</th><td>0.296</td><td>0.0040</td><td>0.9908</td><td>0.431</td></tr>
+                <tr><th>SMSP (base)</th><td><strong>0.692</strong></td><td>0.0179</td><td>0.9880</td><td>0.877</td></tr>
+                <tr class="highlight"><th>SMSP (B = I)</th><td>0.692</td><td>0.0031</td><td>0.9986</td><td>0.182</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>The target sky is a fitted quadratic field. Outside K includes the sky rim beyond the eroded core. A change here exceeds one byte level in any channel. The bundled benchmark uses new procedural scenes to exercise this protocol.</p>
+        </article>
+        <aside id="limitations">
+          <div>
+            <p class="kicker">Limitations · Cloud texture</p>
+            <h3>A cleaner score can mean a missing cloud</h3>
+            <p>Cloud sky passes with mean residual 13.7 and p90 28.3. M falls by 96.6% as the method erases the altocumulus. Thin cirrus in Snow field and overcast above Glass curtain also disappear. Inspect weather detail before accepting a result.</p>
+          </div>
+          <div><a href="#interactive-lab" id="show-cloud">Compare Cloud Sky ↑</a><a href="docs/LIMITATIONS.md">Read limitations ↗</a></div>
+        </aside>
+      </div>
+    </section>
+
+    <section id="bibtex" class="wrap section">
+      <div class="section-head">
+        <div><p class="kicker">Citation · Preprint</p><h2>BibTeX</h2></div>
+        <button id="copy-bib" class="button" aria-live="polite">Copy BibTeX</button>
+      </div>
+      <pre><code id="bib-code">@unpublished{xu2026smsp,
+  title  = {Soft-Matte Sky Purification for Low-Frequency Mottling in AI-Generated Images},
+  author = {Xu, Yicheng and Wang, Muting and Chen, Jiayin},
+  year   = {2026},
+  note   = {arXiv preprint (ID pending)}
+}</code></pre>
+      <p class="more"><a href="paper/main.tex">LaTeX manuscript ↗</a><a href="CITATION.cff">Citation metadata ↗</a></p>
+    </section>
+  </main>
+
+  <footer>
+    <div class="wrap">
+      <span>© 2026 MIYANG Technology (Shanghai) Co., Ltd.</span>
+      <a href="https://lab.miyang.cn/soft-matte-sky-purification">Research note</a>
+      <a href="https://miyang.cn/">MIYANG</a>
+      <a href="LICENSE">MIT · code</a>
+      <a href="#top">Back to top ↑</a>
+    </div>
+  </footer>
+</body>
+</html>

@@ -1,0 +1,30 @@
+cff-version: 1.2.0
+message: "Please cite the accompanying paper when using SMSP or its figures."
+title: Soft-Matte Sky Purification for Low-Frequency Mottling in AI-Generated Images
+type: software
+version: 0.1.0
+license: MIT
+repository-code: "https://github.com/miyang-ai/soft-matte-sky-purification"
+url: "https://miyang-ai.github.io/soft-matte-sky-purification/"
+authors:
+  - family-names: Xu
+    given-names: Yicheng
+    affiliation: "Miyang Technology (Shanghai) Co., Ltd., Shanghai, China; Shanghai Jiao Tong University, Shanghai, China"
+  - family-names: Wang
+    given-names: Muting
+    affiliation: "Miyang Technology (Shanghai) Co., Ltd., Shanghai, China; Tianjin University, Tianjin, China"
+  - family-names: Chen
+    given-names: Jiayin
+    affiliation: "Key Laboratory of System Software (Chinese Academy of Sciences), Beijing, China; Miyang Technology (Shanghai) Co., Ltd., Shanghai, China; Institute of Software, Chinese Academy of Sciences, Beijing, China; University of Chinese Academy of Sciences, Beijing, China"
+preferred-citation:
+  type: unpublished
+  title: Soft-Matte Sky Purification for Low-Frequency Mottling in AI-Generated Images
+  year: 2026
+  notes: "arXiv preprint (ID pending)"
+  authors:
+    - family-names: Xu
+      given-names: Yicheng
+    - family-names: Wang
+      given-names: Muting
+    - family-names: Chen
+      given-names: Jiayin

@@ -24,10 +24,14 @@ in large skies in AI-generated images. It estimates a smooth gradient from
 the sky already in the image, then blends it back with a weight for each pixel.
 It runs locally on a CPU with no training or access to the generator.
 
-[Try the interactive demo on MIYANG Lab →](https://lab.miyang.cn/sky/)  
-[Read the research note →](https://lab.miyang.cn/soft-matte-sky-purification)  
-[Explore the project page and its comparison sliders →](https://miyang-ai.github.io/soft-matte-sky-purification/)  
-[Read the manuscript source · arXiv preprint (ID pending) →](paper/main.tex)  
+[Try the interactive demo on MIYANG Lab →](https://lab.miyang.cn/sky/)
+
+[Read the research note →](https://lab.miyang.cn/soft-matte-sky-purification)
+
+[Explore the project page and its comparison sliders →](https://miyang-ai.github.io/soft-matte-sky-purification/)
+
+[Read the manuscript source · arXiv preprint (ID pending) →](paper/main.tex)
+
 [Visit the MIYANG official website →](https://miyang.cn/)
 
 [![Shared-stretch Park sky wipe, followed by the hard and soft canopy composites](assets/smsp_feed_preview.gif)](https://miyang-ai.github.io/soft-matte-sky-purification/)

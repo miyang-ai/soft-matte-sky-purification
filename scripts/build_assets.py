@@ -82,7 +82,7 @@ def panels(path, name, size, count):
 
 
 def save_jpeg(name, image):
-    image.save(SLIDER / f"{name}.jpg", quality=97, subsampling=0, optimize=True)
+    image.save(SLIDER / f"{name}.jpg", quality=92, subsampling=0, optimize=True, progressive=True)
 
 
 def pair(name, source, result, black=None):

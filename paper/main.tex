@@ -1,0 +1,386 @@
+\ifx\XeTeXversion\undefined
+\pdfoutput=1
+\fi
+\documentclass[10pt,twocolumn,letterpaper]{article}
+
+\usepackage{latexml}
+\iflatexml
+\usepackage{authblk,graphicx,xcolor,amsmath,amssymb,booktabs,caption,enumitem}
+\usepackage[numbers,sort&compress]{natbib}
+\else
+\usepackage[pagenumbers]{cvpr}
+\fi
+
+\input{preamble}
+
+\definecolor{cvprblue}{rgb}{0.21,0.49,0.74}
+\usepackage[breaklinks,colorlinks,allcolors=cvprblue]{hyperref}
+
+\makeatletter
+\newcommand{\acmcaptionof}[2]{%
+  \def\@captype{#1}%
+  \caption{#2}%
+}
+\makeatother
+
+
+\title{Soft-Matte Sky Purification for Low-Frequency Mottling in AI-Generated Images}
+
+\iflatexml
+\author[1,5]{Yicheng Xu}
+\author[1,6]{Muting Wang}
+\author[2,1,3,4]{Jiayin Chen}
+\affil[1]{Miyang Technology (Shanghai) Co., Ltd., Shanghai, China}
+\affil[2]{Key Laboratory of System Software (Chinese Academy of Sciences), Beijing, China}
+\affil[3]{Institute of Software, Chinese Academy of Sciences, Beijing, China}
+\affil[4]{University of Chinese Academy of Sciences, Beijing, China}
+\affil[5]{Shanghai Jiao Tong University, Shanghai, China}
+\affil[6]{Tianjin University, Tianjin, China}
+\else
+\author{Yicheng Xu\textsuperscript{1,5}, Muting Wang\textsuperscript{1,6}, Jiayin Chen\textsuperscript{2,1,3,4}\\[4pt]
+\parbox[t]{\dimexpr\textwidth-2pc\relax}{\centering\normalsize \textsuperscript{1}~Miyang Technology (Shanghai) Co., Ltd., Shanghai, China; \textsuperscript{2}~Key Laboratory of System Software (Chinese Academy of Sciences), Beijing, China; \textsuperscript{3}~Institute of Software, Chinese Academy of Sciences, Beijing, China; \textsuperscript{4}~University of Chinese Academy of Sciences, Beijing, China; \textsuperscript{5}~Shanghai Jiao Tong University, Shanghai, China; \textsuperscript{6}~Tianjin University, Tianjin, China}}
+\fi
+
+\begin{document}
+
+\twocolumn[{%
+\renewcommand\twocolumn[1][]{#1}%
+\maketitle
+\vspace{-12pt}
+\begin{center}
+\includegraphics[width=\textwidth,height=0.3\textheight,keepaspectratio]{figures/teaser.png}
+\captionsetup{hypcap=false}
+\captionof{figure}{\textbf{SMSP reduces sky mottling and the visible canopy halo in the Park scene.} (a) A 3840$\times$2160 generated scene split at the center, with identical levels stretch (black point RGB (137, 150, 98), the 42nd percentile of each input channel) on both sides: input on the left, SMSP output (with the structure-aware base of Appendix A) on the right. The input sky shows cloud-like blotches. The output sky has a smooth gradient, and the tree canopy and tents remain visually continuous across the split. (b) Unstretched canopy zoom under a hard sky mask, showing gray-blue halo blocks along outer leaves. (c) The same zoom under SMSP, where the transition is continuous.}
+\label{fig:teaser}
+\end{center}
+\vspace{4pt}
+}]
+
+\begin{abstract}
+AI-generated images can exhibit faint, non-periodic lu%
+minance blotches across large flat skies. Replacing the sky through a hard mask can leave adjacent sky pixels under different processing rules, creating a gray-blue canopy halo that global edge metrics miss. We present soft-matte sky purification (SMSP), a training-free post-processing method that fits a robust quadratic sky field, composites it through a continuous color-likelihood matte, recalls foliage-enclosed sky under chroma and vertical extent constraints, and withholds blending when an applicability gate finds the sky core too complex for the field. On one 3840 by 2160 scene with a structure-aware base, mean lightness at the canopy rim falls from 82.92 to 79.47 with the hard mask and to 82.65 with the soft matte. Gap recall then reduces the color difference between canopy gaps and open sky from 4.84 to 1.98 CIE76 units while modifying 3.23\% of the frame. On 36 controlled pairs from three scenes with quadratic sky targets, SMSP reaches 0.692 flat-error reduction with 99.86\% edge retention, outperforming guided filtering (0.463) and the debanding baseline (0.296). On the three open-sky cases in a ten-image stress set, the standard deviation of the filtered lightness residual falls by 81.5\% to 95.0\%. Cloud texture can also be lost. The canopy example shows why sky cleanup needs local boundary measurements alongside global edge scores.
+\end{abstract}
+
+\section{Introduction}
+
+Generated environment images are now used directly as backgrounds in games, onboarding screens, and illustration pipelines, often at 4K. Large skies in these images frequently carry a faint low-frequency mottling: blotches of slightly different lu%
+minance, tens of pixels wide, with no period and no orientation. At thumbnail size the sky looks clean. At native resolution, or after a common levels stretch, it looks like unevenly dried watercolor (Fig. 1a). The images cannot always be regenerated, because the composition has already been approved and a new sample changes everything else.
+
+Existing tools address neighboring problems. Spectral analyses of generators expose periodic up-sampling artifacts \cite{durall2020upconv}, and structured-artifact restoration removes quasi-periodic patterns such as moiré and banding \cite{he2025sadt, zhou2022debanding, tu2020debanding}; the mottling studied here has no spectral peak for these methods to lock onto. Artifact localization and correction for generative models \cite{zhang2023pal, liang2024richhf} act inside the sampler \cite{cao2025asced, zheng2024sargd} or retrain the generator \cite{xing2025focusnfix}, and they target implausible local structure rather than a smooth lu%
+minance field in an image that is already final. Sky replacement \cite{tsai2016sky} swaps in a different sky and thereby changes the content that was approved.
+
+The obvious post-hoc fix is to fit a smooth field inside a sky mask and replace the sky with it. It works in the interior and fails at the boundary. On a 4K generated image of a park (the Park scene), the hard mask excludes 448,797 pixels that the soft matte assigns a weight above 0.3 in the upper 78\% of the image. On the subset with weight above 0.9, the structure-aware base darkens these pixels by 3.45 Lab $L$ units, producing a visible gray-blue halo (Fig. 1b). Global strong-edge retention remains high at 98.60\%. Sky purification is therefore a boundary problem, and a global score cannot certify it.
+
+In this paper, we propose soft-matte sky purification (SMSP), which models the sky as a low-order color field and decides per pixel, through a continuous matte, how much of the pixel that field may replace (Fig. 1c, Fig. 2). The field is fitted only where the sky is observed, the matte allows intermediate weights, enclosed sky gaps are recalled under explicit guards, and an applicability gate withholds the sky blend when the field cannot represent the sky. On the Park scene, the hard-mask and soft-matte composites differ before gap recall by $\Delta E$ 4.02 on canopy-rim sky pixels (versus 0.13 in open sky), whereas SMSP preserves rim lightness (82.65 vs. 82.92 in the input) and brings canopy-gap discontinuity from 4.84 down to 1.98.
+
+Our contributions are:
+
+\begin{itemize}
+  \item We \textbf{characterize} sky mottling in generated images using Gaussian differences at two scales and document a canopy halo that global strong-edge retention fails to reveal in the Park scene.
+  \item We \textbf{propose} SMSP, a training-free purification method that combines a robust quadratic sky field, a continuous color-likelihood matte, and guarded recall of foliage-enclosed sky.
+  \item We \textbf{introduce} an applicability gate and a boundary-aware acceptance protocol that measure mottling, halo, gap continuity, and changes outside the matte separately, and we evaluate SMSP against whole-image smoothing and debanding baselines on 36 controlled pairs. We also test SMSP on ten stress images.
+\end{itemize}
+
+\section{Related Work}
+
+\textbf{Artifacts of generative models.} Generators leave frequency-domain traces from up-sampling \cite{durall2020upconv}, and recent work localizes perceptual artifacts in synthesized images \cite{zhang2023pal} or predicts human-marked implausible regions \cite{liang2024richhf}. Correction methods then intervene during sampling, either by monitoring anomalous score dynamics \cite{cao2025asced} or by guiding masked latents toward a reference \cite{zheng2024sargd}, or they fine-tune the generator so that only problematic regions change \cite{xing2025focusnfix}. These methods need the generator or a learned detector, and they target local implausibility. SMSP operates on the final image alone and targets a smooth, spatially extended deviation that a region-level detector does not isolate.
+
+\textbf{Structured-artifact removal and debanding.} Learned restoration networks remove semi-regular artifacts that repeat over the image, including moiré, rain streaks, and quantization banding \cite{he2025sadt, zhou2022debanding}, and adaptive filters smooth banding in flat regions of compressed video \cite{tu2020debanding}. Banding is a staircase of quantized levels with a dominant orientation and small step height. The mottling here is a continuous, isotropic perturbation across tens of pixels, and its removal has to stop cleanly at complex foliage boundaries that whole-image smoothing and local step filters do not isolate.
+
+\textbf{Sky segmentation, replacement, and matting.} Sky replacement segments the sky semantically and composites a new sky with appearance transfer \cite{tsai2016sky}, and matting-level segmentation benchmarks now provide 4K sky and vegetation masks with detailed boundaries \cite{xie2025mass13k}. Natural image matting models alpha as locally linear in color \cite{levin2008matting}, and the guided filter offers a fast approximation of that model \cite{he2013guided}. SMSP uses alpha as a restoration control rather than a foreground output: the matte decides how much of the image's own fitted sky replaces each pixel, with the aim of preserving the sky gradient while suppressing mottling.
+
+\section{Method}
+
+\subsection{Problem and overview}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{figures/overview.pdf}
+\par
+\caption{\textbf{Overview of SMSP.} A sky core $K$ is detected and a robust quadratic field $F$ is fitted on it. The applicability gate compares $F$ with the observed core and sets $\hat a = 0$ ($I' = B$) when the residual is too large. Otherwise a continuous matte $a$ and a gap-recall matte $g$ are built from the color distance to $F$, and the output blends the base image $B$ with $F$ through $\hat a = \max(a, g)$.}
+\end{figure*}
+
+Given an image $I$, we seek an output $I'$ in which large flat sky regions lose their low-frequency mottling while preserving surrounding structure. SMSP writes the output as
+
+\begin{equation}
+I' = B\,(1-\hat a) + F\,\hat a,
+\end{equation}
+
+where $F$ is a low-order sky field, $\hat a \in [0,1]$ is a per-pixel matte, and $B$ is the base image. We use $B = I$ on the stress images and compare both bases on the controlled pairs. On the Park scene, $B$ is a structure-aware cleanup of the whole frame (Appendix A); this is the setting in which the halo of Sec. 4.3 arises. The field is fitted on observed sky. A continuous matte controls the blend, and a row limit restricts gap-recall candidates to the vertical extent specified in Sec. 3.5. The gate withholds the sky blend when the fitting residual is too large.
+
+\subsection{Sky core and robust field}
+
+The automatic detector selects pixels with blue $\geq$ red + 8, blue $\geq$ green + 2, and luma $>110$ (8-bit units). It keeps the components touching the top row or, if none touch it, the largest available component. Filling holes and eroding by 24 pixels yields the sky core $K$. Dark-blue zeniths with luma $\leq 110$ can be missed. On the Park scene, $K$ is the eroded interior of a hard sky mask. We fit each RGB channel of $F$ on an 8-pixel sampling grid inside $K$ (requiring at least 32 grid samples) with the quadratic basis $[1, x, y, xy, x^2, y^2]$. Three rounds of iterative reweighting discard samples whose residual exceeds $\mathrm{median} + \max(3.5 \cdot 1.4826\,\mathrm{MAD}, 4)$ \cite{rousseeuw1993mad}, which removes leaves and building edges that leak into the core. The quadratic keeps the zenith-to-horizon gradient, but the residual $I-F$ can contain both mottling and cloud texture.
+
+\subsection{Applicability gate}
+
+If $K$ contains fewer than 4,096 pixels, the automatic pipeline skips sky fitting and returns $B$. Otherwise the gate uses the Euclidean RGB distance between $I$ and $F$ on $K$. If its mean exceeds 16 or its 90th percentile exceeds 30, the sky matte is rejected, $\hat a = 0$, and $I' = B$ (returning $I$ directly when $B = I$). These limits are fixed for every experiment in this paper. The gate is meant to catch skies that a quadratic cannot describe, such as fog banks and bright reflections. It does not measure cloud texture directly, and Sec. 4.5 reports a cloudy sky that it admits.
+
+\subsection{Soft sky matte}
+
+For each pixel, the CIE76 color difference $d = \Delta E(I, F)$ \cite{cie2004colorimetry} defines a likelihood $\ell = 1 - \mathrm{smoothstep}(4, 24, d)$. A core seed is formed by eroding $K$ by a further 3 pixels, and a support region grows from this seed through 8-connected pixels in $K$ or with $d < 6$, combined with pixels within 320 pixels of $K$ that also satisfy $d < 6$. The matte $a$ is the guided filter \cite{he2013guided} of $\ell$ restricted to the support, with normalized lightness $L/100$ as the guide, so its transitions follow the lu%
+minance edges between sky and leaves rather than a mask outline. Seed pixels are clamped to $a \ge 0.995$, and $a = 0$ more than 3 pixels outside the support. Buildings and foliage can isolate sky pockets beyond the reach of this support. SMSP therefore accepts optional seed points, which are admitted only if they lie within $\Delta E \le 6$ of $F$; on the Park scene five seeds mark one building-tree pocket.
+
+\subsection{Gap recall}
+
+Sky enclosed by foliage can remain outside the support. Leaving those gaps at their original values while the surrounding sky becomes $F$ applies two rules to one sky and creates a new discontinuity. SMSP recalls gaps through the union of two supports. The leaf-density support takes pixels with $\Delta E(I,F) \le 12$, $a < 0.5$, and a foliage density of at least 0.25 in a 61-pixel window, discarding connected components larger than 60,000 pixels; it covers small gaps densely surrounded by leaves. The connected-sky support grows from accepted sky ($a \ge 0.9$ or leaf-density support) through non-foliage pixels with $\Delta E \le 12$ and admits pixels with $a < 0.9$; it covers medium sky patches crossed by a few branches. Both the propagation path and admitted set require a Lab chroma distance $\sqrt{\Delta a^2 + \Delta b^2} \le 4$ to $F$, and admitted pixels require a foliage density of at least 0.10 in a 121-pixel window to stop propagation into building facades. The chroma guard exists because mottling is primarily a lightness fluctuation, so true sky matches $F$ in chroma, whereas light objects next to the sky differ mainly in chroma. Both recall supports stop at the lowest row of $K$. This limit applies to candidate selection, before dilation and filtering. The main matte $a$ can extend below that row.
+
+To form the recall matte $g$, the union is dilated by 6 pixels, intersected with $\Delta E(I, F) \le 18$, weighted by $\ell$ and smoothed with a narrower guided filter (window 11), and set to zero more than 2 pixels outside the gated region. It is applied as an increment on top of an accepted composite: with $\hat a = \max(a, g)$, the additional weight is $\beta = \frac{\hat a - a}{1 - a}$ for $a < 1$. When $a = 1$, the field already has full weight and we set $\beta = 0$. Pixels with $\beta = 0$ retain the original composite bytes. The chroma guard cannot reject an object that is itself sky-colored, such as a blue sign touching the canopy; such objects need the gate or manual review.
+
+\section{Experiments}
+
+\subsection{Setup}
+
+\textbf{Data.} We evaluate on three complementary sets. The Park scene is a 3840$\times$2160 image of a park with two glass towers, generated with OpenAI \texttt{gpt-image-2} \cite{openai2026gptimage2}; all halo and gap analyses use it ($n = 1$ scene). Three further scenes from the same generator (a lakeside with cirrus, a hillside village with altocumulus and power lines at 1672$\times$941, and a street canyon) illustrate the use of the structure-aware base alone (Appendix B). The controlled set contains 36 pairs built from three generated source scenes with a non-empty sky core: the detected sky core $K$ of each source is replaced by its own fitted quadratic field to form a clean target $T$, and low-frequency noise is injected inside $K$ at four scales (8, 16, 32, 48 px) and three strengths (0.06, 0.12, 0.20). We do not use the generated source sky itself as a target, because its core mottling is already 0.730 and 1.578 for the two open-sky sources, against 0.125 to 0.286 for the fitted fields, so a method that removes mottling would be scored as making errors. The stress set contains ten images from a second, closed image generator that reports neither a model identifier nor a seed. Four are edits of seed images, three of which also supplied the controlled pairs. Six are direct generations. In both groups, each prompt explicitly requests mottling in a named flat region so that positive and negative regions are stress-tested under controlled composition (Appendix D). The set includes negatives that a sky method must leave alone: a blue painted wall, a glass curtain wall, a courtyard wall, a canopy with tiny sky gaps, fog, and an ocean reflection.
+
+\textbf{Metrics.} Mottling $M$ is the standard deviation of $G_8 L - G_{48} L$, the difference of Gaussian blurs with $\sigma = 8$ and $48$ px of Lab lightness $L \in [0, 100]$, over the sky region eroded by 96 px; erosion reduces the influence of the skyline. The two values of $\sigma$ specify blur scales. Cloud texture can also contribute to $M$. Color change is the CIE76 $\Delta E$ \cite{cie2004colorimetry}. Strong-edge retention is the ratio of summed gradient magnitudes between output and reference at the strongest-gradient pixels: for real images we use $\sigma = 1.2$ Gaussian gradients of Lab $L$ (top 10\% on the stress set, top 15\% on the Park scene), and on the controlled set we use central differences of weighted RGB luma at the top 10\% of gradient magnitudes in $T$. Outside-matte change is the fraction of pixels with $\hat a < 0.01$ whose bytes changed. Gap discontinuity is the $\Delta E$ between the mean Lab color of pixels in the final recall support in a fixed canopy region and that of nearby open sky ($a \geq 0.98$ within 60 px, excluding the recall support). Both sets are held fixed across variants. On the controlled set, flat-error reduction is $1 - \mathrm{MAE}(I', T)/\mathrm{MAE}(\tilde I, T)$ inside $K$, where $\tilde I$ is the corrupted input; structure MAE is the normalized RGB MAE on the complement $\bar K$, and changed outside $K$ is the fraction of pixels in $\bar K$ whose RGB values change by more than 1/255 (which includes uncorrupted sky-rim pixels just outside the 24 px eroded core $K$).
+
+\textbf{Implementation.} SMSP is deterministic NumPy and SciPy code without training. A 1672$\times$941 image takes 3.1 s in a single process on an Apple M4 CPU. Appendix C lists the main settings.
+
+\subsection{Characterizing sky mottling}
+
+Fig. 3 compares two Gaussian differences in a sky window of the Park scene. The coarser residual $G_8L-G_{48}L$ shows blotches about 20–60 px across without an obvious direction or repeat. The finer residual $G_1L-G_3L$ is nearly flat in the sky and highlights leaves and facades. Over 737,383 core sky pixels, the two residuals have standard deviations of 0.240 and 0.093 Lab $L$ units, and the spectrum shows no isolated peak. Notch filtering, which removes periodic lattices, has no target here. Regenerating the scene from an unprocessed reference photograph produced the same blotches, suggesting that the mottling is an output behavior of the generator in regions with little content rather than an inherited input defect.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{figures/phenomenon_bands.png}
+\caption{\textbf{Sky mottling is more visible in the coarser residual.} (a) Sky window of the Park scene. (b) $G_8L-G_{48}L$, amplified 12$\times$. (c) $G_1L-G_3L$ at the same gain. Subscripts give Gaussian standard deviations in pixels.}
+\end{figure}
+
+Replacing the sky core alone with $F$ shows that the interior is easy. At blend strengths of 35\%, 65\%, and 90\%, the standard deviation of $G_8L-G_{48}L$ in the open-sky window falls from 0.230 to 0.151, 0.084, and 0.039 Lab $L$ units (corresponding to 0.698 down to 0.097 on an 8-bit luma scale across the core), and zero pixels change outside the sky in any of the three. The difficulty lies at the sky boundary.
+
+\subsection{Hard masks fail at the canopy}
+
+We compare the SMSP soft matte before gap recall with a tuned hard mask, using the same field $F$ and structure-aware base. Fig. 4 shows the canopy of the Park scene. The hard mask leaves a band of gray-blue blocks along the outer leaves (Fig. 4b), and the red overlay in Fig. 4d marks pixels excluded by the hard mask with soft weight $a > 0.3$. In the upper 78\% of the image, 448,797 pixels meet this criterion, or 15.8\% of all pixels with $a > 0.3$. They cluster along canopy edges and in building-tree pockets.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{figures/canopy_halo.png}
+\caption{\textbf{The hard-mask halo and its removal.} Right canopy of the Park scene. (a) Input. (b) Hard sky mask: the outer canopy shows gray-blue blocks that do not match the open sky. (c) SMSP soft matte: the transition is continuous. (d) Red marks pixels excluded by the hard mask with $a > 0.3$.}
+\end{figure}
+
+Table 1 compares the two composites on the subset with $a > 0.9$. Under the hard mask, these pixels lose 3.45 $L$ units (82.92 to 79.47) and shift away from blue, which reads as gray-blue next to open sky that stays near $L \approx 83$; SMSP keeps their mean lightness at 82.65. Consequently, the hard-mask result diverges from SMSP by $\Delta E$ 4.02 on these halo pixels, whereas in the open sky, where both methods apply $F$, the two differ by only 0.13. Global strong-edge retention is similar for both composites, at 98.60\% for the hard mask and 98.41\% for the soft matte. A global edge score therefore cannot accept or reject a sky cleanup; the protocol needs local measurements at the boundary.
+
+\begin{table}[t]
+\centering
+\caption{Park scene before gap recall ($n = 1$). Both regions have $a > 0.9$. The hard mask excludes the halo region and includes the open sky. $\Delta E$ measures the difference between composites.}
+\small
+\setlength{\tabcolsep}{6.5pt}
+\renewcommand{\arraystretch}{1.08}
+\begin{tabular}{@{} l c c c @{}}
+\toprule
+\multicolumn{1}{c}{Quantity} & \multicolumn{1}{c}{Input} & \multicolumn{1}{c}{Hard mask} & \multicolumn{1}{c}{SMSP} \\
+\midrule
+Mean $L$ & 82.92 & 79.47 & 82.65 \\
+Mean $b$ & -15.78 & -15.49 & -16.64 \\
+$\Delta E$ to SMSP, halo & — & 4.02 & 0 \\
+$\Delta E$ to SMSP, open & — & 0.13 & 0 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+In this scene, the hard mask leaves excluded pixels under the structure-aware processing rule next to pixels replaced with the sky field. With the soft matte, these pixels receive weights based on their color and the visible halo recedes (Fig. 4c).
+
+\subsection{Recalling sky enclosed by foliage}
+
+The soft matte fixes the canopy rim but not the sky inside the canopy, which the leaves can disconnect from the core. In a fixed canopy region, the input gap discontinuity is $\Delta E$ 2.04. Fig. 5 shows an overlapping crop of the same canopy. With the soft matte alone, the open sky becomes $F$ while the gaps keep their blotches, and the discontinuity grows to 4.84. Table 2 compares recall variants on the same 51,785 gap pixels.
+
+\begin{table}[t]
+\centering
+\caption{Gap recall variants on the Park scene ($n = 1$). Lower gap $\Delta E$ indicates more similar mean colors. The input value is 2.04. Without the chroma guard, connected-sky support recolors a white sculpture, so its gap value is not comparable.}
+\small
+\setlength{\tabcolsep}{6.5pt}
+\renewcommand{\arraystretch}{1.08}
+\begin{tabular}{@{} l c @{}}
+\toprule
+\multicolumn{1}{c}{Variant} & \multicolumn{1}{c}{Gap $\Delta E$ $\downarrow$} \\
+\midrule
+Soft matte only & 4.84 \\
+Ring-enclosure test & 4.75 \\
+Leaf-density support & 2.83 \\
+Both supports, no guard & — \\
+Both supports, guarded (SMSP) & \textbf{1.98} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{figures/canopy_gaps.png}
+\caption{\textbf{Gap recall inside the canopy.} All panels use the same levels stretch; numbers are the gap discontinuity $\Delta E$ on a fixed set of enclosed sky pixels. (a) Input. (b) Soft matte only: open sky is purified, gaps are not, and dark patches appear. (c) Leaf-density support recalls small gaps but misses a sky patch crossed by a few branches (upper right). (d) Adding the guarded connected-sky support recalls it.}
+\end{figure}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{figures/stress_cases.png}
+\par
+\caption{\textbf{Stress images, input (top) and SMSP output (bottom), same levels stretch per pair.} (a–c) Sky variation decreases. Thin cirrus is also lost in (c). (d) The blue wall is not treated as sky. (e) Fog exceeds the applicability limits and is returned unchanged.}
+\par\vskip\floatsep
+\acmcaptionof{table}{Stress images (all ten). The drop in $M$ measures the reduction in lightness variation on the matte region eroded by 96 px. We report n/a for an empty region or an inactive sky branch. Outside-matte rates use the saved 8-bit mattes and are rounded.}
+\par
+\small
+\setlength{\tabcolsep}{6.5pt}
+\renewcommand{\arraystretch}{1.08}
+\begin{tabular}{@{} l l c c c l @{}}
+\toprule
+\multicolumn{1}{c}{Image} & \multicolumn{1}{c}{Gate} & \multicolumn{1}{c}{Drop in $M$ $\uparrow$} & \multicolumn{1}{c}{Edge retention $\uparrow$} & \multicolumn{1}{c}{Changed outside matte $\downarrow$} & \multicolumn{1}{c}{Outcome} \\
+\midrule
+City sky & accept & 93.6\% & 0.9998 & 0.10\% & purified \\
+Lake & accept & 95.0\% & 0.9986 & 0.01\% & purified \\
+Snow field & accept & 81.5\% & 0.9816 & 0.01\% & purified; cirrus flattened \\
+Blue wall & accept & 41.0\% & 0.9987 & 0.03\% & wall excluded \\
+Glass curtain & accept & n/a & 1.0000 & 0.01\% & facade kept; overcast flattened \\
+Cloud sky & accept & 96.6\% & 0.9397 & 0.00\% & clouds flattened \\
+Fog & reject & n/a & 1.0000 & 0 & unchanged \\
+Ocean reflection & reject & n/a & 1.0000 & 0 & unchanged \\
+Courtyard wall & skip & n/a & 1.0000 & 0 & unchanged \\
+Canopy gaps & skip & n/a & 1.0000 & 0 & unchanged \\
+\bottomrule
+\end{tabular}
+\end{figure*}
+
+A morphological enclosure test is the natural first guard against recalling non-sky, and it fails: it cuts recall inside the canopy box from 34,720 to 2,781 pixels and barely moves the discontinuity. Leaf density alone reaches 2.83 but leaves an 11,000-pixel sky patch in the upper right untouched, because a few branches give it too little foliage density. Connected-sky support recalls that patch, and without the chroma guard it also turns a 1,382-pixel white sculpture in front of the trees sky-blue (maximum $\Delta E$ 15.4). The sculpture differs from $F$ by a median $\Delta a$ of 3.8 and $\Delta b$ of 5.6, whereas recalled sky differs by 0.3 and 0.4. A chroma limit of 4 keeps 94\% of the patch and 98\% of the narrow sky gaps between buildings, and leaves 1\% of the sculpture. The full SMSP matte brings the discontinuity to 1.98, matching the input level, while changing 267,699 pixels (3.23\% of the frame); the other 8,026,701 pixels are byte-identical to the accepted composite, and the tower cores are untouched. These halo and gap measurements are single-scene observations ($n = 1$) with five scene-specific pocket seeds (Sec. 3.4), not cross-scene effect-size estimates.
+
+\subsection{Stress images}
+
+Table 3 reports all ten stress images with $B = I$. Fig. 6 shows five examples. On the three open-sky scenes, $M$ decreases by 81.5\% to 95.0\%, edge retention stays at or above 98.16\%, and the largest change rate outside the matte is about 0.1\%. The gate accepts six images, all with empty gap-recall support. In the wall scenes, the blue painted wall and the glass curtain wall are excluded from the matte, so the sky blend applies primarily above them. Fog and ocean reflection exceed the residual limits and are returned unchanged. The courtyard wall and the canopy with tiny gaps lack a sufficient sky core and are skipped. Cloud texture is the remaining failure. In the cloud scene the residual stays just below the limits (mean 13.7, p90 28.3), the sky is accepted, and textured altocumulus is flattened, which the edge retention of 0.940 records. In the snow scene thin cirrus streaks, and above the glass curtain an overcast cloud layer, are flattened along with the mottling; edge retention does not register these losses because cloud edges are soft.
+
+\subsection{Controlled pairs and baseline comparison}
+
+Table 4 compares SMSP on the 36 controlled pairs against three training-free baselines that operate without generator access: isotropic Gaussian blur ($\sigma = s/2$ at injection scale $s$), whole-image Lab guided filtering \cite{he2013guided} (window 49, $\varepsilon = 0.004$), and a flat-region debanding baseline inspired by Tu et al. \cite{tu2020debanding} ($33\times 33$ window, step threshold 16). Gaussian blur and global guided filtering attenuate some sky noise (0.284 and 0.463) only by degrading non-sky structure (edge retention 4.41\% and 77.86\%). The debanding baseline retains 99.08\% of the summed strong-edge gradient magnitude and reduces sky error by 29.6\%. Its $\bar K$ MAE is 0.0040, compared with 0.0031 for SMSP with $B = I$. Both SMSP settings recover 69.2\% of the injected sky error (95\% source-clustered intervals [0.666, 0.718] and [0.666, 0.719]). Switching from the whole-frame base to $B = I$ cuts $\bar K$ MAE from 0.0179 to 0.0031 and raises edge retention to 99.86\%. With $B = I$, 18.2\% of pixels outside $K$ change by more than one 8-bit level in at least one channel. These changes extend beyond the 24 px erosion rim. The soft matte covers a larger region than $K$, and only 0.03\% of pixels with $\hat a < 0.01$ change at all. The controlled pairs test recovery inside a quadratic sky core. They do not test foliage-gap recall directly.
+
+\suppressfloats[t]
+\begin{table}[t]
+\centering
+\caption{Controlled pairs ($n = 36$ from three scenes). Arrows mark the better direction. Bold marks the best displayed value. Source-clustered 95\% intervals for sky-error reduction are [0.179, 0.345] (Gaussian), [0.349, 0.527] (Guided), [0.266, 0.312] (Debanding), and [0.666, 0.719] (SMSP, $B = I$). With only three source scenes, these intervals describe sensitivity to scene selection.}
+\small
+\setlength{\tabcolsep}{3.6pt}
+\renewcommand{\arraystretch}{1.08}
+\begin{tabular}{@{} l c c c c @{}}
+\toprule
+\multicolumn{1}{c}{Method} & \multicolumn{1}{c}{Err. red. $\uparrow$} & \multicolumn{1}{c}{$\bar K$ MAE $\downarrow$} & \multicolumn{1}{c}{Edge ret. $\uparrow$} & \multicolumn{1}{c}{$\bar K$ chg. $\downarrow$} \\
+\midrule
+Blur & 0.284 & 0.0489 & 0.0441 & 0.850 \\
+Guided \cite{he2013guided} & 0.463 & 0.0186 & 0.7786 & 0.903 \\
+Deband \cite{tu2020debanding} & 0.296 & 0.0040 & 0.9908 & 0.431 \\
+SMSP (base) & \textbf{0.692} & 0.0179 & 0.9880 & 0.877 \\
+SMSP ($B = I$) & \textbf{0.692} & \textbf{0.0031} & \textbf{0.9986} & \textbf{0.182} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Conclusion}
+
+We have presented soft-matte sky purification (SMSP), a training-free method that removes low-frequency mottling from flat skies in AI-generated images by blending a robust quadratic sky field through a continuous matte, with guarded recall of foliage-enclosed sky and an applicability gate. On the 4K Park scene, the hard-mask and soft-matte composites differ by $\Delta E$ 4.02 near the canopy and 0.13 in open sky despite similar global edge scores. Gap recall brings the mean color difference between canopy gaps and open sky back near the input level. The method is designed for large clear or lightly clouded skies of moderate-to-high lu%
+minance. Its current gate admits textured clouds, overcast layers, and thin cirrus, which the quadratic field then flattens; dark-blue zeniths with luma $\leq 110$ are missed by the fixed core threshold; and we evaluated the combined halo and gap treatment on a single 4K scene. Natural next steps are a gate that measures cloud texture energy directly, relative core thresholds, and evaluation against learned sky mattes on benchmarks such as MaSS13K \cite{xie2025mass13k}.
+
+\FloatBarrier
+\clearpage
+{
+  \small
+  \emergencystretch=1.5em
+  \bibliographystyle{ieeenat_fullname}
+  \bibliography{references}
+}
+
+\clearpage
+\appendix
+\setcounter{table}{0}
+\setcounter{figure}{0}
+\renewcommand{\thetable}{S\arabic{table}}
+\renewcommand{\thefigure}{S\arabic{figure}}
+
+\section{Structure-aware base and strength selection}
+
+On the Park scene the base $B$ is a whole-frame cleanup applied before the sky blend. It uses three operators in Lab space: a guided filter of $a$ and $b$ with $L/100$ as the guide (window 13, $\varepsilon$ 0.0009) that removes chroma blotches without crossing lu%
+minance edges; a structure-weighted attenuation of the Gaussian difference, $L \leftarrow L - s_b\,w\,(G_8L - G_{48}L)$ with $w = 0.12 + 0.88\,e^{-(\nabla/2.2)^2} e^{-(D/2.5)^2}$, where $\nabla$ is the gradient magnitude at $\sigma = 1.2$ and $D = |L-G_2 L|$ the local detail magnitude; and a self-guided filter of $L/100$ (window 7, $\varepsilon$ 0.0004) that removes 2–4 px brush fragments. The three operators are blended with strengths $(s_c, s_b, s_m)$, and every setting is applied to the original image. Table S1 shows that the four region measures reach their minimum at $(0.75, 0.82, 0.22)$; full strength spends more color change and edge energy without lowering them further, so this setting is used throughout.
+
+\begin{table*}[t]
+\centering
+\caption{Strengths $(s_c, s_b, s_m)$ of the structure-aware base on the Park scene. The last four columns are the standard deviation of $G_8L-G_{48}L$ in fixed regions (Lab $L$ units).}
+\small
+\setlength{\tabcolsep}{6.5pt}
+\renewcommand{\arraystretch}{1.08}
+\begin{tabular}{@{} l c c c c c c c @{}}
+\toprule
+\multicolumn{1}{c}{$(s_c, s_b, s_m)$} & \multicolumn{1}{c}{$\Delta E$ mean} & \multicolumn{1}{c}{$\Delta E$ p95} & \multicolumn{1}{c}{Edge retention} & \multicolumn{1}{c}{Sky} & \multicolumn{1}{c}{Canopy} & \multicolumn{1}{c}{Grass} & \multicolumn{1}{c}{Buildings} \\
+\midrule
+Input & 0 & 0 & 100\% & 1.903 & 5.753 & 7.193 & 4.556 \\
+(0.22, 0.28, 0.04) & 0.889 & 2.533 & 99.57\% & 1.719 & 5.306 & 6.488 & 4.077 \\
+(0.38, 0.48, 0.08) & 1.473 & 4.201 & 99.25\% & 1.608 & 5.024 & 6.042 & 3.789 \\
+(0.55, 0.65, 0.12) & 1.980 & 5.639 & 98.98\% & 1.532 & 4.818 & 5.712 & 3.590 \\
+(0.75, 0.82, 0.22) & 2.407 & 6.829 & 98.60\% & \textbf{1.495} & \textbf{4.713} & \textbf{5.543} & \textbf{3.491} \\
+(1.00, 1.00, 0.38) & 2.776 & 7.823 & 98.14\% & 1.505 & 4.743 & 5.591 & 3.520 \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\section{Transfer to further scenes}
+
+The structure-aware base transfers across scenes with unchanged parameters, while the sky blend does not. On the three further scenes, the $(0.75, 0.82, 0.22)$ base keeps strong-edge retention between 97.38\% and 97.65\% and lowers the residual standard deviation in the upper, middle, and lower thirds by 21\% to 38\% (Table S2). Their skies, however, carry cirrus with a lake reflection, altocumulus crossed by power lines, and slivers between buildings. Replacing them with a quadratic field would delete weather and narrative content, so on these scenes only the base is applied.
+
+\begin{table*}[t]
+\centering
+\caption{Structure-aware base on three further scenes. The last three columns give the standard deviation of $G_8L-G_{48}L$ before and after processing, in thirds of the image height (Lab $L$ units).}
+\small
+\setlength{\tabcolsep}{6.5pt}
+\renewcommand{\arraystretch}{1.08}
+\begin{tabular}{@{} l l c c l l l @{}}
+\toprule
+\multicolumn{1}{c}{Scene} & \multicolumn{1}{c}{Resolution} & \multicolumn{1}{c}{$\Delta E$ mean} & \multicolumn{1}{c}{Edge retention} & \multicolumn{1}{c}{Upper} & \multicolumn{1}{c}{Middle} & \multicolumn{1}{c}{Lower} \\
+\midrule
+Lakeside & 3840$\times$2160 & 1.779 & 97.65\% & 3.589 $\rightarrow$ 2.700 & 4.334 $\rightarrow$ 3.410 & 4.499 $\rightarrow$ 3.444 \\
+Hillside village & 1672$\times$941 & 3.056 & 97.60\% & 2.274 $\rightarrow$ 1.407 & 7.435 $\rightarrow$ 5.488 & 8.376 $\rightarrow$ 6.139 \\
+Street canyon & 3840$\times$2160 & 2.046 & 97.38\% & 3.802 $\rightarrow$ 2.801 & 5.383 $\rightarrow$ 4.104 & 4.604 $\rightarrow$ 3.365 \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\section{Constants}
+
+Table S3 lists the main sky settings. The Park scene uses the hard-mask core in Sec. 3.2, five seed points (Sec. 3.4) and the matte filter settings in the caption.
+
+\begin{table}[t]
+\centering
+\caption{Constants used in all experiments unless stated otherwise. On the Park scene the matte guided filter uses window 11, $\varepsilon = 4\cdot 10^{-4}$. MAD denotes the unscaled median absolute deviation. The clipping coefficient includes the factor 1.4826.}
+\small
+\setlength{\tabcolsep}{6.5pt}
+\renewcommand{\arraystretch}{1.08}
+\begin{tabular}{@{} l l @{}}
+\toprule
+\multicolumn{1}{c}{Component} & \multicolumn{1}{c}{Setting} \\
+\midrule
+Sky core & blue $\geq$ red + 8, blue $\geq$ green + 2 \\
+ & luma $> 110$, top-connected if possible \\
+ & fallback to largest component \\
+ & fill holes, erode 24 px, require 4,096 px \\
+ & require at least 32 grid samples \\
+Field fit & 8 px grid, quadratic basis, 3 IRLS rounds \\
+ & clip at median + max(5.1891 MAD, 4) \\
+Gate & residual mean $\leq 16$, p90 $\leq 30$ \\
+Matte & seed: 3 px core erosion ($a \geq 0.995$) \\
+ & smoothstep(4, 24), $\Delta E < 6$ outside $K$ \\
+ & 320 px dilation; zero outside 3 px \\
+ & guided filter window 15, $\varepsilon = 6\cdot 10^{-4}$ \\
+Foliage & green $\geq$ red + 6, green $\geq$ blue + 6 \\
+ & luma $< 205$ \\
+Leaf-density & $\Delta E \leq 12$, $a < 0.5$, area $\leq 60{,}000$ px \\
+ & density $\geq 0.25$ in 61 px \\
+Connected-sky & $\Delta E \leq 12$, $a < 0.9$, chroma $\leq 4$ \\
+ & density $\geq 0.10$ in 121 px \\
+Recall matte & 6 px dilation, $\Delta E \leq 18$, zero outside 2 px \\
+ & guided filter window 11, $\varepsilon = 4\cdot 10^{-4}$ \\
+Base & $(s_c, s_b, s_m) = (0.75, 0.82, 0.22)$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Stress-image prompts}
+
+The four edits keep the source image and add: “Edit this image while preserving the exact composition, camera framing, [scene elements], and all object boundaries. Introduce a subtle non-periodic low-frequency watercolor-like mottling only across [region], at an 8–48 pixel visual scale. Keep the result realistic and otherwise identical.” The scene elements and regions are: city skyline, mountain ridge, tree canopy, horizon, and colors, with the broad open sky; wall geometry, window, doorway, tree branches, shadows, plants, and stones, with the broad light-gray stucco wall; mountain ridge, lake house, reeds, shoreline, and reflections, with the broad calm lake surface and the broad open sky; misty mountain ridge, tree line, meadow, winding path, and fence, with the broad mist and sky and smoother meadow areas.
+
+The six direct generations use these prompts. Glass curtain: “Generate a realistic blue-tinted glass curtain wall with subtle non-periodic low-frequency lu%
+minance and chroma mottling inside the panels while preserving mullion lines and building geometry.” Cloud sky: “Generate a realistic landscape with layered cumulus and cirrus clouds and subtle non-periodic low-frequency mottling in the broad sky while preserving cloud boundaries and hill silhouettes.” Ocean reflection: “Generate a realistic coastal scene with broad ocean surface and sunlight reflection, adding subtle non-periodic low-frequency lu%
+minance and chroma mottling while preserving wavelets and horizon.” Snow field: “Generate a realistic snow-covered field with subtle non-periodic low-frequency mottling across the open snow while preserving tracks, tree silhouettes, and the snow horizon.” Canopy gaps: “Generate a realistic forest canopy with irregular sky gaps and thin branches, adding low-frequency mottling only in the visible sky patches while preserving leaf and branch boundaries.” Blue wall: “Generate a realistic urban street with a large blue billboard or painted wall below the sky, adding subtle non-periodic low-frequency mottling inside the blue surface while preserving its edges.”
+
+\end{document}

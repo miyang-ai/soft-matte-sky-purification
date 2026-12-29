@@ -35,6 +35,10 @@ jobs:
           python-version: "3.11"
       - run: python -m pip install Pillow playwright
       - run: sudo apt-get update && sudo apt-get install -y ffmpeg
-      - run: python scripts/check_release.py
+      - run: python -m doctest scripts/check_release.py
+      - name: Check publication files and paper sources
+        env:
+          SMSP_DENY: ${{ secrets.SMSP_DENY }}
+        run: python -B scripts/check_release.py
       - run: python -m playwright install --with-deps chromium
       - run: python scripts/check_page.py

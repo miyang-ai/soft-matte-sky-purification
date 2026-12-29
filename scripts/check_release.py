@@ -2,12 +2,15 @@
 
 Run python scripts/check_release.py with Pillow and ffprobe installed.
 Supply additional private strings locally via SMSP_DENY (comma-separated).
+ASCII names of up to five letters match at non-letter boundaries. Other
+terms match as literal substrings. Both checks ignore ASCII case.
 Checks use files on disk, without fetching any URLs or writing a report.
 """
 
 from __future__ import annotations
 
 from collections import Counter
+import hashlib
 from html.parser import HTMLParser
 import json
 import os
@@ -23,6 +26,7 @@ from PIL import Image, ImageSequence
 ROOT = Path(__file__).resolve().parents[1]
 SLIDER = "assets/slider/"
 PREVIEW = "assets/smsp_feed_preview.gif"
+BST_SHA256 = "e38e6166bd7b1e6d23a1b79dcdb55c656e4fcdbe91bdf6b50d827e6b5d1aacfc"
 # The preprint has no assigned identifier. Update this rule when it does.
 PREPRINT = re.compile(
     rb"\d{4}\.\d{4,5}(?!\d)|arxiv\.org/(?:abs|pdf|html)/|"
@@ -38,6 +42,29 @@ def release_files() -> set[str]:
     return {os.fsdecode(name) for name in names.split(b"\0") if name}
 
 
+def private_match(content: bytes, term: bytes) -> bool:
+    """Match a private term in lowercased bytes, including identifier parts.
+
+    >>> private_match(b"mistake", b"mist")
+    False
+    >>> private_match(b"defrost", b"frost")
+    False
+    >>> private_match(b"demo_mist_map", b"mist")
+    True
+    >>> private_match(b"myprivatekey", b"private")
+    True
+    >>> private_match(b"prefix1.2suffix", b"1.2")
+    True
+    >>> private_match(b"prefix1x2suffix", b"1.2")
+    False
+    """
+    if term not in content:
+        return False
+    if len(term) <= 5 and term.isalpha():
+        return re.search(rb"(?<![a-z])" + term + rb"(?![a-z])", content) is not None
+    return True
+
+
 def scan(label, content, denied, errors):
     lowered = content.lower()
     if LOCAL.search(lowered):
@@ -45,7 +72,7 @@ def scan(label, content, denied, errors):
     if PREPRINT.search(lowered):
         errors.append(f"{label}: unexpected preprint link or identifier")
     for index, word in enumerate(denied, 1):
-        if word in lowered:
+        if private_match(lowered, word):
             errors.append(f"{label}: private string #{index}")
 
 
@@ -61,7 +88,16 @@ def inspect_files(files, denied, errors):
         if not content and name != ".nojekyll":
             errors.append(f"{name}: empty file")
         scan(name, content, denied, errors)
-        if b"\0" not in content and any(row.endswith((b" ", b"\t")) for row in content.splitlines()):
+        if name == "paper/main.tex" and (
+            not re.search(rb"\bluminance\b", content)
+            or re.search(rb"lu[ \t]*%[ \t]*\r?$", content, re.M)
+        ):
+            errors.append(f"{name}: expected intact luminance with no TeX line splits")
+        # The original BibTeX style includes a trailing space on line 2.
+        if name == "paper/ieeenat_fullname.bst":
+            if hashlib.sha256(content).hexdigest() != BST_SHA256:
+                errors.append(f"{name}: expected the unmodified v3 bibliography style")
+        elif b"\0" not in content and any(row.endswith((b" ", b"\t")) for row in content.splitlines()):
             errors.append(f"{name}: trailing whitespace")
         if path.suffix.lower() not in {".jpg", ".jpeg", ".png", ".gif", ".webp"}:
             continue

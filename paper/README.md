@@ -10,11 +10,6 @@ Low-Frequency Mottling in AI-Generated Images**. 2026. arXiv preprint (ID pendin
 - [preamble.tex](preamble.tex), [cvpr.sty](cvpr.sty) and [latexml.sty](latexml.sty) provide the two-column layout and TeX compatibility helpers.
 - [figures/](figures/) contains the six publication figures, including the vector [method overview](figures/overview.pdf).
 
-The distribution uses TeX line continuations in a repeated technical term to keep
-source identifiers unambiguous. The bundled bibliography style omits an unused
-graduate thesis entry handler. Neither edit changes this paper's printed text
-or references.
-
 ## Build locally
 
 From this directory, use a TeX installation with BibTeX and the CVPR package dependencies.

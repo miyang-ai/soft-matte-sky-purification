@@ -9,3 +9,5 @@ AI-Generated Images*, in manuscript order, are
 
 See [CITATION.cff](CITATION.cff) for affiliations and citation metadata.
 Software contributions are recorded in the Git history.
+
+GitHub contributors: [itshen](https://github.com/itshen), [MUWINGWANG](https://github.com/MUWINGWANG), and [cnJane](https://github.com/cnJane).

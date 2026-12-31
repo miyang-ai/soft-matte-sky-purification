@@ -22,9 +22,11 @@ preferred-citation:
   year: 2026
   notes: "arXiv preprint (ID pending)"
   authors:
-    - family-names: Xu
-      given-names: Yicheng
     - family-names: Wang
       given-names: Muting
     - family-names: Chen
       given-names: Jiayin
+    - family-names: Zhang
+      given-names: Shuangyi
+    - family-names: Xu
+      given-names: Yicheng

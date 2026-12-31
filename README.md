@@ -3,7 +3,8 @@
 [![MIYANG Lab](https://img.shields.io/badge/MIYANG%20Lab-Try%20it-105d6a.svg)](https://lab.miyang.cn/sky/)
 [![Project Page](https://img.shields.io/badge/Project-Page-2479a4.svg)](https://miyang-ai.github.io/soft-matte-sky-purification/)
 [![License MIT](https://img.shields.io/badge/License-MIT-21815d.svg)](LICENSE)
-[![arXiv Preprint Pending](https://img.shields.io/badge/arXiv-Preprint%20Pending-98512f.svg)](paper/README.md)
+[![arXiv](https://img.shields.io/badge/arXiv-2612.46857-b31b1b.svg)](https://arxiv.org/abs/2612.46857)
+[![Hugging Face Paper](https://img.shields.io/badge/Hugging%20Face-Paper-ffca28.svg)](https://huggingface.co/papers/2612.46857)
 
 ## AI Skill — start here
 
@@ -30,7 +31,11 @@ It runs locally on a CPU with no training or access to the generator.
 
 [Explore the project page and its comparison sliders →](https://miyang-ai.github.io/soft-matte-sky-purification/)
 
-[Read the manuscript source · arXiv preprint (ID pending) →](paper/main.tex)
+[Read the paper on arXiv →](https://arxiv.org/abs/2612.46857)
+
+[View the paper on Hugging Face →](https://huggingface.co/papers/2612.46857)
+
+[Read the manuscript source →](paper/main.tex)
 
 [Visit the MIYANG official website →](https://miyang.cn/)
 

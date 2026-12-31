@@ -323,7 +323,8 @@ from the public comparison images.
   title  = {Soft-Matte Sky Purification for Low-Frequency Mottling in AI-Generated Images},
   author = {Wang, Muting and Chen, Jiayin and Zhang, Shuangyi and Xu, Yicheng},
   year   = {2026},
-  note   = {arXiv preprint (ID pending)}
+  note   = {arXiv:2612.46857},
+  url    = {https://arxiv.org/abs/2612.46857}
 }
 ```
 

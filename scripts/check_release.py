@@ -27,11 +27,15 @@ ROOT = Path(__file__).resolve().parents[1]
 SLIDER = "assets/slider/"
 PREVIEW = "assets/smsp_feed_preview.gif"
 BST_SHA256 = "e38e6166bd7b1e6d23a1b79dcdb55c656e4fcdbe91bdf6b50d827e6b5d1aacfc"
-# The preprint has no assigned identifier. Update this rule when it does.
-PREPRINT = re.compile(
-    rb"\d{4}\.\d{4,5}(?!\d)|arxiv\.org/(?:abs|pdf|html)/|"
-    rb"arxiv\s*:\s*\S|arxiv[_-](?:id|xxxx)|eprint\s*=\s*[{\x22']"
+PAPER_URL = "https://arxiv.org/abs/2612.46857"
+PAPER_ID = PAPER_URL.rsplit("/", 1)[-1]
+# Match even an empty or malformed reference after a known prefix.
+PAPER_REFERENCE = re.compile(
+    rb"(?:arxiv\.org/(?:abs|pdf|html)/|huggingface\.co/papers/|badge/arxiv[-_]|"
+    rb"arxiv\s*:\s*|eprint\s*=\s*[{\x22']\s*|(?=\d{4}\.\d{4}))"
+    rb"(\d{4}\.\d{4,5}\b)?"
 )
+PLACEHOLDER = re.compile(rb"arxiv[_-](?:id|xxxx)|\bid\s+pending\b")
 LOCAL = re.compile(rb"[\\/](?:users|home|volumes|tmp|private|opt/homebrew)[\\/]|file:/{3}")
 
 
@@ -69,8 +73,10 @@ def scan(label, content, denied, errors):
     lowered = content.lower()
     if LOCAL.search(lowered):
         errors.append(f"{label}: local filesystem path")
-    if PREPRINT.search(lowered):
-        errors.append(f"{label}: unexpected preprint link or identifier")
+    if PLACEHOLDER.search(lowered) or any(
+        match[1] != PAPER_ID.encode() for match in PAPER_REFERENCE.finditer(lowered)
+    ):
+        errors.append(f"{label}: expected arXiv identifier {PAPER_ID}")
     for index, word in enumerate(denied, 1):
         if private_match(lowered, word):
             errors.append(f"{label}: private string #{index}")
@@ -155,7 +161,8 @@ def references(name):
 def check_links(files, errors):
     pages = {}
     counts = Counter()
-    entries = ("index.html", "README.md", "script.js")
+    paper_pages = ("index.html", "README.md", "paper/README.md")
+    entries = (*paper_pages, "script.js")
     markdown = sorted(f for f in files if f.endswith(".md") and f not in entries)
     for name in (*entries, *markdown):
         if name not in files:
@@ -164,6 +171,8 @@ def check_links(files, errors):
         if name not in pages:
             pages[name] = references(name)
         page = pages[name]
+        if name in paper_pages and PAPER_URL not in page.links:
+            errors.append(f"{name}: missing paper link to {PAPER_URL}")
         for anchor, count in Counter(page.ids).items():
             if count > 1:
                 errors.append(f"{name}: duplicate anchor #{anchor}")
@@ -193,6 +202,13 @@ def check_links(files, errors):
 
 
 def check_citation(files, errors):
+    if "CITATION.cff" not in files:
+        errors.append("CITATION.cff: missing citation metadata")
+    else:
+        metadata = (ROOT / "CITATION.cff").read_text(encoding="utf-8")
+        preferred = metadata.partition("preferred-citation:")[2]
+        if PAPER_URL not in preferred:
+            errors.append(f"CITATION.cff: preferred citation must link to {PAPER_URL}")
     if not {"index.html", "README.md"} <= files:
         return
     html = (ROOT / "index.html").read_text(encoding="utf-8")
@@ -201,6 +217,8 @@ def check_citation(files, errors):
     block = re.search(r'```bibtex\n(.+?)\n```', readme, re.S)
     if not citation or not block or citation[1].strip() != block[1].strip():
         errors.append("README and page must contain identical BibTeX")
+    elif PAPER_URL not in block[1]:
+        errors.append(f"BibTeX must link to {PAPER_URL}")
 
 
 def check_sliders(dimensions, errors):

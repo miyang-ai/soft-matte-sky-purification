@@ -20,7 +20,8 @@ preferred-citation:
   type: unpublished
   title: Soft-Matte Sky Purification for Low-Frequency Mottling in AI-Generated Images
   year: 2026
-  notes: "arXiv preprint (ID pending)"
+  notes: "arXiv:2612.46857"
+  url: "https://arxiv.org/abs/2612.46857"
   authors:
     - family-names: Wang
       given-names: Muting

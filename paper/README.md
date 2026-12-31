@@ -1,6 +1,6 @@
 # Paper and figures
 
-Yicheng Xu, Muting Wang, and Jiayin Chen. **Soft-Matte Sky Purification for
+Muting Wang, Jiayin Chen, Shuangyi Zhang, and Yicheng Xu. **Soft-Matte Sky Purification for
 Low-Frequency Mottling in AI-Generated Images**. 2026. arXiv preprint (ID pending).
 
 ## Contents

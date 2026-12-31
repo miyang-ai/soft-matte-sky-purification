@@ -8,7 +8,26 @@ permissions:
   contents: read
 
 jobs:
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      scope: ${{ steps.select.outputs.scope }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          sparse-checkout: scripts/ci_scope.py
+          sparse-checkout-cone-mode: false
+      - name: Select checks for the entire push or PR
+        id: select
+        shell: bash
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: python3 scripts/ci_scope.py "$BASE" | tee -a "$GITHUB_OUTPUT"
+
   test:
+    needs: changes
+    if: needs.changes.outputs.scope != 'docs' && needs.changes.outputs.scope != 'page'
     strategy:
       fail-fast: false
       matrix:
@@ -27,18 +46,30 @@ jobs:
       - run: smsp-purify --help
 
   publication:
+    needs: changes
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-      - run: python -m pip install Pillow playwright
-      - run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      - run: python -m pip install Pillow pytest
+      - name: Ensure ffprobe is available for the preview check
+        run: |
+          if ! command -v ffprobe >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends ffmpeg
+          fi
       - run: python -m doctest scripts/check_release.py
+      - if: needs.changes.outputs.scope == 'docs' || needs.changes.outputs.scope == 'page'
+        run: python -m pytest -q tests/test_release.py
       - name: Check publication files and paper sources
         env:
           SMSP_DENY: ${{ secrets.SMSP_DENY }}
         run: python -B scripts/check_release.py
-      - run: python -m playwright install --with-deps chromium
-      - run: python scripts/check_page.py
+      - name: Check the project page in Chromium
+        if: needs.changes.outputs.scope != 'docs'
+        run: |
+          python -m pip install playwright
+          python -m playwright install --with-deps chromium
+          python scripts/check_page.py

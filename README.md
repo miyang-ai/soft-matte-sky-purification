@@ -244,7 +244,7 @@ outside-matte changes with the saved 8-bit matte as in Table 3.
 
 ## Method and evidence
 
-> Yicheng Xu, Muting Wang, and Jiayin Chen. **Soft-Matte Sky Purification for
+> Muting Wang, Jiayin Chen, Shuangyi Zhang, and Yicheng Xu. **Soft-Matte Sky Purification for
 > Low-Frequency Mottling in AI-Generated Images**. 2026.
 
 [Paper source and build instructions](paper/README.md) ·
@@ -321,7 +321,7 @@ from the public comparison images.
 ```bibtex
 @unpublished{xu2026smsp,
   title  = {Soft-Matte Sky Purification for Low-Frequency Mottling in AI-Generated Images},
-  author = {Xu, Yicheng and Wang, Muting and Chen, Jiayin},
+  author = {Wang, Muting and Chen, Jiayin and Zhang, Shuangyi and Xu, Yicheng},
   year   = {2026},
   note   = {arXiv preprint (ID pending)}
 }

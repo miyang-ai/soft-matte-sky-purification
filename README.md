@@ -330,7 +330,7 @@ from the public comparison images.
 
 ## Contributors
 
-[Author affiliations, research contributions and software credits](CONTRIBUTORS.md) ·
+[GitHub contributors](CONTRIBUTORS.md) ·
 [How to contribute](CONTRIBUTING.md)
 
 ## Brand and license

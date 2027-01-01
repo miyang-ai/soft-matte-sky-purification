@@ -6,16 +6,6 @@
 [![arXiv](https://img.shields.io/badge/arXiv-2612.46857-b31b1b.svg)](https://arxiv.org/abs/2612.46857)
 [![Hugging Face Paper](https://img.shields.io/badge/Hugging%20Face-Paper-ffca28.svg)](https://huggingface.co/papers/2612.46857)
 
-<p align="center">
-  <a href="https://github.com/MUWINGWANG"><img src="https://avatars.githubusercontent.com/u/253782355?s=96&amp;v=4" width="36" height="36" align="middle" alt="">&nbsp;Muting&nbsp;Wang</a>
-  &nbsp;
-  <a href="https://github.com/cnJane"><img src="https://avatars.githubusercontent.com/u/124706616?s=96&amp;v=4" width="36" height="36" align="middle" alt="">&nbsp;Jiayin&nbsp;Chen</a>
-  &nbsp;
-  <a href="https://github.com/zhangssyy"><img src="https://avatars.githubusercontent.com/u/193040644?s=96&amp;v=4" width="36" height="36" align="middle" alt="">&nbsp;Shuangyi&nbsp;Zhang</a>
-  &nbsp;
-  <a href="https://github.com/itshen"><img src="https://avatars.githubusercontent.com/u/3339564?s=96&amp;v=4" width="36" height="36" align="middle" alt="">&nbsp;Yicheng&nbsp;Xu</a>
-</p>
-
 ## AI Skill — start here
 
 **[Open `skills/smsp-sky-purification/SKILL.md` →](skills/smsp-sky-purification/SKILL.md)**
